@@ -20,6 +20,13 @@
   function panel(title,content) {return '<section class="work-section"><h3>'+esc(title)+'</h3>'+content+'</section>';}
   function steps(items) {return '<ol class="work-steps">'+items.map(i=>'<li>'+esc(i)+'</li>').join("")+'</ol>';}
   function resources(items) {return '<ul class="resource-list">'+items.map(s=>'<li>'+external(s.url,s.title)+'</li>').join("")+'</ul>';}
+  function paperHero(course,c) {
+    const ep=course==="ep";
+    const intro=ep?"공통 지시서를 먼저 읽고, 아홉 가지 편집 과제의 작업 순서와 제출 조건을 확인하세요.":"오프셋과 스크린의 작업 조건을 비교하고, 시험쇄의 농도와 가늠을 점검해 제출할 양품을 선별하세요.";
+    const button=ep ? local(course,"papers",c.papers[0].id,"공통 요구사항 읽기","hero-action") : local(course,"lessons",1,"기본 작업 과정 보기","hero-action");
+    const source=ep ? external(c.papers[0].url,"CBT 원문","hero-source") : external(c.sources[1].url,"Q-Net 원문","hero-source");
+    return '<header class="feature-lead"><div class="feature-copy"><p class="course-label">'+esc(c.title)+' 실기</p><h1>공개문제 풀이</h1><p class="feature-intro">'+intro+'</p><div class="feature-actions">'+button+source+'</div></div><div class="feature-image"><img fetchpriority="high" width="960" height="640" src="../assets/'+(ep?"studio-hero.webp":"press-proof.webp")+'" alt="'+(ep?"컬러 표본과 확대경을 올려 둔 인쇄 견본 책자":"인쇄된 색 패치와 가늠을 관찰하는 확대경")+'"></div></header>';
+  }
   function lessons(course,c,id) {
     const selected = c.lessons.findIndex((x,i)=>String(i+1)===id);
     const pos = selected===-1 ? 0 : selected;
@@ -51,7 +58,7 @@
     const state=recordFor(key);
     const marked=item.checks.filter((v,i)=>state.checks.includes(i)).length;
     const fields=item.checks.map((v,i)=>'<label class="check-row"><input type="checkbox" data-check="'+i+'" '+(state.checks.includes(i)?"checked":"")+'><span>'+esc(v)+'</span></label>').join("");
-    return '<section class="work-section record" data-record="'+esc(key)+'"><h3>내 작업 점검</h3><p class="small-note">각 항목을 결과물에서 확인한 뒤 표시하세요. <span data-score aria-live="polite">'+marked+' / '+item.checks.length+' 확인</span></p>'+fields+
+    return '<section class="work-section record" data-record="'+esc(key)+'"><h3>내 작업 점검</h3><p class="small-note">결과물에서 확인한 항목을 표시하세요.</p><div class="progress-line"><progress aria-label="작업 점검 진행률" max="'+item.checks.length+'" value="'+marked+'"></progress><span data-score aria-live="polite">'+marked+' / '+item.checks.length+' 확인</span></div>'+fields+
       '<label class="work-note">다음 작업에서 고칠 점<textarea rows="2" maxlength="2400" placeholder="발견한 문제와 수정한 내용을 적어 두세요.">'+esc(state.note)+'</textarea></label><small data-save>'+saveMessage()+'</small></section>';
   }
   function saveMessage(){return browserStorage?"점검과 메모는 이 브라우저에 저장됩니다.":"점검과 메모는 현재 창에서만 유지됩니다.";}
@@ -65,25 +72,42 @@
     else return;
     persist(key);
     box.querySelector("[data-score]").textContent=state.checks.length+" / "+checks.length+" 확인";
+    box.querySelector("progress").value=state.checks.length;
     box.querySelector("[data-save]").textContent=saveMessage();
+  }
+  function productionDiagram(course,item) {
+    const ep=course==="ep";
+    const offset=item.id==="press-offset-2025";
+    const pieces=ep
+      ? [["leaf","편집","B5 · 8면"],["spread","양면 출력","A3 · 2장"],["bound","제책","중철"]]
+      : [["pile","인쇄",offset?"50매":"30매"],["register","검수","농도·가늠"],["pile","제출",offset?"20매":"25매"]];
+    return '<figure class="task-diagram"><figcaption>작업 흐름</figcaption><ol>'+pieces.map(([icon,phase,value])=>'<li><span aria-hidden="true" class="mini-sheet '+icon+'"></span><span>'+phase+'</span><strong>'+value+'</strong></li>').join("")+'</ol></figure>';
   }
   function taskDetail(course,section,c,item) {
     const isPaper = section==="papers";
     const related = (item.related || []).filter(i=>c.lessons[i]).map(i=>local(course,"lessons",i+1,c.lessons[i].title));
-    return '<div class="detail-outer">'+local(course,section,"",isPaper?"공개문제 목록으로":"창작 실습 목록으로")+
-      '<article class="work-article detail-paper"><div class="kicker">'+esc(isPaper?item.kind:"창작 실습")+'</div><h2>'+esc(item.title)+'</h2><p class="reading">'+esc(isPaper?item.detail:item.brief)+'</p>'+
+    return '<div class="detail-outer"><div class="backline">'+local(course,section,"",isPaper?"공개문제 목록으로":"창작 실습 목록으로")+'</div>'+
+      '<article class="work-article detail-paper"><header class="task-head'+(isPaper?' with-diagram':'')+'"><div><div class="kicker">'+esc(c.title)+' 실기 · '+esc(isPaper?item.kind:"창작 실습")+'</div><h1>'+esc(item.title)+'</h1><p class="reading">'+esc(isPaper?item.detail:item.brief)+'</p>'+
       (isPaper?'<p class="small-note source-label">'+esc(item.source)+'</p><div class="exam-links">'+external(item.url,"원문 게시글 열기","btn primary")+(item.downloads || []).map(d=>external(d.url,d.title,"btn")).join("")+'</div>':"")+
-      panel(isPaper?"과제 풀이 순서":"작업 순서",steps(item.steps))+
+      '</div>'+(isPaper?productionDiagram(course,item):"")+'</header><div class="task-spread"><div>'+panel(isPaper?"과제 풀이 순서":"작업 순서",steps(item.steps))+
       (!isPaper?'<details class="answer-note"><summary>예시 풀이 확인</summary><p>'+esc(item.solution)+'</p></details>':"")+
-      checkPanel(course,section,item)+(related.length?panel("관련 기본 학습",'<div class="related">'+related.join("")+'</div>'):"")+
-      '</article></div>';
+      (related.length?panel("관련 기본 학습",'<div class="related">'+related.join("")+'</div>'):"")+'</div>'+checkPanel(course,section,item)+
+      '</div></article></div>';
   }
   function papers(course,c,id) {
     const item=c.papers.find(x=>x.id===id);
     if(item) return taskDetail(course,"papers",c,item);
-    const description=course==="ep"?"CBT에 올라온 공통 요구사항 한 건과 Q-Net이 공개한 아홉 형별의 작업 순서·제출 조건을 함께 정리했습니다. 공통 지시서를 먼저 읽고 연습할 형을 고르세요.":"CBT에 올라온 오프셋과 스크린 두 유형을 Q-Net의 공개문제와 대조했습니다. 연습할 방식을 골라 문제지와 양품 선별 기준을 확인하세요.";
-    return '<section><div class="section-head"><h2>원문으로 공부하기</h2><span class="small-note">자료 '+c.papers.length+'건</span></div><p class="intro-note">'+description+'</p><div class="paper-grid">'+c.papers.map(p=>
-      '<article class="source-tile"><p class="tile-meta">'+esc(p.kind)+' · '+esc(p.source)+'</p><h3>'+local(course,"papers",p.id,p.title,"title-link")+'</h3><p>'+esc(p.detail)+'</p><div class="tile-links">'+local(course,"papers",p.id,"풀이·점검표 보기")+external(p.url,"원문 열기","textlink")+'</div></article>').join("")+'</div></section>';
+    const ep=course==="ep";
+    const collection=ep?c.papers.filter(p=>p.id.startsWith("ep-qnet-")):c.papers;
+    const search=ep?'<label class="paper-search"><span class="search-icon" aria-hidden="true"></span><span class="sr">형별 또는 주제로 검색</span><input type="search" data-paper-search placeholder="형별 또는 주제 검색" autocomplete="off"></label>':"";
+    const cards=collection.map((p,i)=>{
+      const [tag,title]=p.title.split(" · ");
+      const imageName=ep?p.id.replace("-qnet",""):p.id.includes("offset")?"offset":"screen";
+      const matches=[p.title,p.detail,...p.steps].join(" ").toLocaleLowerCase("ko");
+      const caption=ep?p.detail:i===0?"청색과 적색의 농도·가늠을 맞춘 50매에서 양품 20매를 선별합니다.":"제판된 청색·적색 판으로 30매를 인쇄하고 양품 25매를 선별합니다.";
+      return '<article class="source-tile" data-match="'+esc(matches)+'"><a class="title-link" href="'+esc(address(course,"papers",p.id))+'"><div class="card-photo"><img loading="lazy" decoding="async" width="500" height="300" alt="" src="../assets/cards/'+esc(imageName)+'.webp"><span class="form-chip">'+esc(tag)+'</span></div><div class="tile-copy"><h3>'+esc(title || p.title)+'</h3><p>'+esc(caption)+'</p></div></a><div class="tile-links">'+local(course,"papers",p.id,"풀이·점검표 보기")+external(p.url,"원문 열기","source-link")+'</div></article>';
+    }).join("");
+    return '<section class="paper-shelf"><div class="shelf-top"><div><h2>'+(ep?"형별 공개문제":"방식별 공개문제")+'</h2><p class="shelf-meta">'+(ep?"Q-Net 2026년 공개문제":"오프셋 · 스크린")+'<span aria-hidden="true">/</span><span data-paper-count aria-live="polite">'+collection.length+'개 유형</span></p></div>'+search+'</div><div class="paper-grid">'+cards+'</div><div class="no-papers" hidden><p>일치하는 유형이 없습니다.</p><button class="btn small" type="button" data-reset-search>전체 유형 보기</button></div></section>';
   }
   function downloadKit(course) {
     const k=kits[course];
@@ -111,10 +135,30 @@
     const view=section==="lessons"?lessons(course,c,id):section==="papers"?papers(course,c,id):drills(course,c,id);
     const headline=section==="lessons"?c.title+" 실기":sections[section];
     const intro=section==="lessons"?c.summary:section==="papers"?"종목별 공개 자료를 열어 실제 요구사항과 제출물을 확인하세요.":"작업 파일을 받아 직접 만들고 결과를 검수하세요.";
-    root.innerHTML='<header class="page-head studio-head"><div class="kicker">'+esc(section==="lessons"?"실기 기본 학습":c.title+" 실기")+'</div><h1>'+esc(headline)+'</h1><p>'+esc(intro)+'</p></header>'+view;
+    const detail=section!=="lessons" && id && (section==="papers"?c.papers:c.drills).some(item=>item.id===id);
+    const overview=section==="lessons" && !id;
+    const head=detail?"":section==="papers"?paperHero(course,c):'<header class="page-head studio-head'+(overview?' lesson-lead':'')+'"><div><div class="kicker">'+esc(section==="lessons"?"실기 기본 학습":c.title+" 실기")+'</div><h1>'+esc(headline)+'</h1>'+(section!=="lessons" || overview?'<p>'+esc(intro)+'</p>':"")+'</div>'+(overview?'<img width="540" height="360" alt="" src="../assets/'+(course==="ep"?"studio-hero.webp":"press-proof.webp")+'">':"")+'</header>';
+    root.innerHTML=head+view;
     if(focus){window.scrollTo(0,0);root.focus({preventScroll:true});}
   }
   root.addEventListener("input",onRecord);
+  function filterPapers(input) {
+    const term=input.value.trim().toLocaleLowerCase("ko");
+    const cards=[...root.querySelectorAll("[data-match]")];
+    let count=0;
+    for(const card of cards){
+      card.hidden=!card.dataset.match.includes(term);
+      if(!card.hidden) count++;
+    }
+    root.querySelector("[data-paper-count]").textContent=term?cards.length+"개 중 "+count+"개":count+"개 유형";
+    root.querySelector(".no-papers").hidden=count>0;
+  }
+  root.addEventListener("input",e=>{if(e.target.matches("[data-paper-search]"))filterPapers(e.target);});
+  root.addEventListener("click",e=>{
+    if(!e.target.closest("[data-reset-search]"))return;
+    const input=root.querySelector("[data-paper-search]");
+    input.value="";filterPapers(input);input.focus();
+  });
   root.addEventListener("submit",event=>{
     event.preventDefault();
     const form=event.target;

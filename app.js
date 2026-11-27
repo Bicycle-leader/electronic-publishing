@@ -82,7 +82,7 @@
     return '<a class="'+esc(klass)+'" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(title)+' <span aria-hidden="true">↗</span><span class="sr"> (새 창)</span></a>';
   }
   function action(view,params,title,primary = false) {
-    return '<a class="btn'+(primary ? " primary" : "")+'" href="'+esc(href(view,params))+'">'+esc(title)+' '+arrow+'</a>';
+    return '<a class="btn'+(primary ? " primary" : "")+'" href="'+esc(href(view,params))+'">'+esc(title)+'</a>';
   }
   function textlink(view,params,title) {
     return '<a class="textlink" href="'+esc(href(view,params))+'">'+esc(title)+' '+arrow+'</a>';
@@ -90,19 +90,19 @@
   function heading(view,description) {
     return '<header class="page-head"><div class="kicker">'+courseTitle+' 필기</div><h1>'+esc(labels[view])+'</h1><p>'+esc(description)+'</p></header>';
   }
-  function stat(label,value) {
-    return '<div><dt>'+esc(label)+'</dt><dd>'+fmt(value)+'</dd></div>';
+  function stat(label,value,unit) {
+    return '<div><dt>'+esc(label)+'</dt><dd>'+fmt(value)+'<span>'+esc(unit)+'</span></dd></div>';
   }
   function cover() {
-    if (printing) return '<figure class="plate ink-proof" aria-label="시안, 마젠타, 노랑 잉크를 겹쳐 인쇄했을 때의 색 모형"><div class="ink-paper" aria-hidden="true"><div class="ink-disc cyan"></div><div class="ink-disc magenta"></div><div class="ink-disc yellow"></div><div class="register r1"></div><div class="register r2"></div><div class="ink-scale"></div></div><figcaption>삼원색 겹침 인쇄</figcaption></figure>';
-    return '<figure class="plate" aria-label="인쇄 맞춤표와 CMYK 색 띠가 표시된 한글 활자 교정쇄 그림"><div aria-hidden="true"><i class="sheet back"></i><i class="sheet mid"></i><div class="sheet front"><div class="swatches"><i></i><i></i><i></i><i></i></div><span class="specimen">가</span><div class="halftone"></div><div class="ruler"></div></div><i class="crop tl"></i><i class="crop br"></i></div><figcaption>활자 교정쇄</figcaption></figure>';
+    const src = printing ? "../assets/press-proof.webp" : "assets/studio-hero.webp";
+    return '<figure class="written-photo"><img src="'+src+'" alt="" width="1200" height="800" fetchpriority="high"></figure>';
   }
   function home() {
-    const chapterRows = chapters.map((c,i) => '<a class="contents-row" href="'+esc(href("book",{chapter:c.id}))+'"><span class="chapter-num">'+pad(i)+'</span><strong>'+esc(c.title)+'</strong>'+arrow+'</a>').join("");
+    const chapterRows = chapters.map((c,i) => '<a class="contents-row" href="'+esc(href("book",{chapter:c.id}))+'"><span class="chapter-num">'+pad(i)+'</span><strong>'+esc(c.title)+'</strong><small>기출 '+fmt((byChapter.get(c.id) || []).length)+'문항</small>'+arrow+'</a>').join("");
     const examRows = archive.slice(0,5).map(e => '<a class="exam-row" href="'+esc(href("archive",{date:e.date}))+'">'+esc(dateLabel(e.date))+' <small>시행</small>'+arrow+'</a>').join("");
     const intro = printing ? "용지를 고르고, 색판을 맞추고, 인쇄 불량의 원인을 찾는 과정을 기출과 실습으로 익히세요." : "기출에서 만난 개념을 단원별로 익히고, 연습문제를 풀며 각 보기가 맞거나 틀린 이유를 확인하세요.";
     return '<section class="hero"><div><div class="kicker">'+(printing ? "재료 · 제판 · 인쇄 작업" : "출판 · 편집 · 인쇄")+'</div><h1>'+courseTitle+'<br> 필기 학습실</h1><p>'+intro+'</p><div class="actions">'+action("book",{},"기본서 펼치기",true)+action("archive",{},"기출 찾아보기")+(printing ? action("mock",{},"모의고사 풀기") : "")+'</div>'+(printing ? '<p><a class="textlink" href="printing-workbook.pdf" download>기본서·모의고사 PDF 내려받기 ↓</a></p>' : "")+'</div>'+cover()+'</section>'
-      +'<dl class="counts">'+stat("학습 단원",chapters.length)+stat("기출 회차",archive.length)+stat("보기별 기출 해설",analysis.filter(fullWhy).length)+stat("자체 연습문제",exercises.length)+'</dl>'
+      +'<dl class="counts">'+stat("기본서",chapters.length,"단원")+stat("공개 기출",archive.length,"회차")+stat("보기별 해설",analysis.filter(fullWhy).length,"문항")+stat("창작 연습문제",exercises.length,"문항")+'</dl>'
       +'<div class="home-lists"><section><div class="section-head"><h2>기본서 차례</h2>'+textlink("book",{},"읽기")+'</div>'+chapterRows+'</section><section><div class="section-head"><h2>최근 기출 회차</h2>'+textlink("archive",{},"전체 회차")+'</div>'+examRows+'</section></div>';
   }
   function book(p) {
@@ -115,7 +115,7 @@
     const sources = (c.sources || []).map(v => '<li>'+external(v.url,v.title)+'</li>').join("");
     const sourceList = sources ? '<aside class="sources"><h3>더 읽을 자료</h3><ul>'+sources+'</ul></aside>' : "";
     return heading("book","개념을 읽고 직접 해 본 뒤, 같은 단원의 문제로 이해도를 확인하세요.")
-      +'<div class="book-layout"><nav class="book-menu" aria-label="기본서 차례">'+menu+'</nav><article class="panel"><header><div class="kicker">제 '+pad(i)+' 단원</div><h2>'+esc(c.title)+'</h2><p>'+esc(c.summary)+'</p></header>'+lessons+lab
+      +'<div class="book-layout"><nav class="book-menu" aria-label="기본서 차례"><h2>단원 차례</h2>'+menu+'</nav><article class="panel"><header><div class="kicker">제 '+pad(i)+' 단원</div><h2>'+esc(c.title)+'</h2><p>'+esc(c.summary)+'</p></header>'+lessons+lab
       +'<div class="actions">'+action("practice",{chapter:c.id},"단원 연습문제 풀기",true)+action("archive",{chapter:c.id},"이 단원의 기출")+(printing ? '<a class="btn" href="printing-workbook.pdf" download>기본서·모의고사 PDF ↓</a>' : "")+'</div>'+sourceList+'</article></div>';
   }
   function select(name,label,selected,all,entries) {
@@ -205,6 +205,11 @@
   function persistTest() {
     try { localStorage.setItem(testStorageKey,JSON.stringify(test)); } catch { storageAvailable = false; }
   }
+  function choiceState(index,key,picked) {
+    if (index === key) return '<small class="answer-state">'+(index===picked ? "내 답 · 정답" : "정답")+'</small>';
+    if (index === picked) return '<small class="answer-state">내 답 · 오답</small>';
+    return "";
+  }
   function mockView() {
     const count = testItems.length;
     const e = testItems[test.position];
@@ -219,12 +224,16 @@
       const state = done ? (test.answers[x.key] === x.q.answer ? "정답" : "오답") : (picked ? "응답" : "미응답");
       return '<button class="grid-key '+(done && state === "오답" ? "wrong" : picked ? "answered" : "")+'" type="button" data-jump="'+i+'" aria-label="'+(i+1)+'번 '+state+'" '+(test.position===i ? 'aria-current="step"' : "")+'>'+(i+1)+'</button>';
     };
-    const opts = e.q.choices.map((x,i) => '<label class="choice'+(done && i===e.q.answer ? " solved key" : "")+'"><input type="radio" name="mock-choice" value="'+i+'" '+(test.answers[e.key]===i ? "checked " : "")+(done ? "disabled " : "")+'><span>'+symbols[i]+' '+esc(x)+'</span></label>').join("");
+    const picked = test.answers[e.key];
+    const opts = e.q.choices.map((x,i) => {
+      const status = done && i===e.q.answer ? " key" : done && i===picked ? " miss" : "";
+      return '<label class="choice'+(done ? " solved" : "")+status+'"><input type="radio" name="mock-choice" value="'+i+'" '+(picked===i ? "checked " : "")+(done ? "disabled " : "")+'><span>'+symbols[i]+' '+esc(x)+'</span>'+(done ? choiceState(i,e.q.answer,picked) : "")+'</label>';
+    }).join("");
     const btn = (i,label) => '<button class="btn small" data-jump="'+i+'" type="button">'+label+'</button>';
     const result = done ? '<div class="coverage" role="status"><strong>'+correct+' / '+count+' 정답 · '+Number((100*correct/count).toFixed(1))+'점</strong> · '+(correct/count>=0.6 ? "필기 합격 기준인 60점에 도달했습니다." : "필기 합격 기준인 60점까지 "+(Math.ceil(0.6*count)-correct)+"문항이 더 필요합니다.")+' 틀린 문제는 오답노트에서도 다시 풀 수 있습니다.</div>' : '<p class="coverage">'+answered+' / '+count+' 응답 · '+(storageAvailable ? "이 브라우저에 자동 저장됩니다." : "현재 창에서만 기록됩니다.")+'</p>';
     return head+result+'<div class="mock-layout"><article class="practice-card"><div class="kicker">'+(test.position+1)+'번 / '+count+'</div><h2 class="mock-stem" id="mock-stem">'+esc(e.q.stem)+'</h2><fieldset class="options" aria-labelledby="mock-stem">'+opts+'</fieldset>'
       +(done ? '<div class="quiz-result"><strong>선택 '+symbols[test.answers[e.key]]+' · 정답 '+symbols[e.q.answer]+'</strong>'+reasonList(e.q)+textlink("book",{chapter:e.c.id},"관련 기본서")+'</div>' : "")
-      +'<div class="quiz-actions">'+(test.position>0 ? btn(test.position-1,"이전 문제") : "")+(test.position+1<count ? btn(test.position+1,"다음 문제") : "")+'</div></article><aside class="mock-nav"><h2>답안표</h2><div class="mock-grid">'+testItems.map(mark).join("")+'</div>'
+      +'<div class="quiz-actions">'+(test.position>0 ? btn(test.position-1,"이전 문제") : "")+(test.position+1<count ? btn(test.position+1,"다음 문제") : "")+'</div></article><aside class="mock-nav"><div class="answer-count"><h2>답안표</h2><span>'+(done?correct:answered)+' / '+count+' '+(done?"정답":"응답")+'</span></div><progress class="exam-progress" aria-label="'+(done?"정답 수":"작성한 답안 수")+'" max="'+count+'" value="'+(done?correct:answered)+'"></progress><div class="mock-grid">'+testItems.map(mark).join("")+'</div>'
       +(done ? '<button class="btn small" type="button" data-test-action="restart">새로 풀기</button>' : '<button class="btn primary" type="button" data-test-action="submit" '+(answered===count ? "" : "disabled")+'>전체 답안 제출</button>')+'</aside></div>';
   }
   function isWrong(e) { return saved[e.key] !== undefined && saved[e.key] !== e.q.answer; }
@@ -234,7 +243,7 @@
     const chosen = done ? saved[key] : pending.get(key);
     const options = q.choices.map((v,j) => {
       const status = done && j === q.answer ? " key" : done && j === chosen ? " miss" : "";
-      return '<label class="choice'+(done ? " solved" : "")+status+'"><input type="radio" name="'+esc(key)+'" value="'+j+'" '+(chosen === j ? "checked " : "")+(done ? "disabled " : "")+'><span><span class="num">'+symbols[j]+'</span> '+esc(v)+'</span></label>';
+      return '<label class="choice'+(done ? " solved" : "")+status+'"><input type="radio" name="'+esc(key)+'" value="'+j+'" '+(chosen === j ? "checked " : "")+(done ? "disabled " : "")+'><span><span class="num">'+symbols[j]+'</span> '+esc(v)+'</span>'+(done ? choiceState(j,q.answer,chosen) : "")+'</label>';
     }).join("");
     const correct = chosen === q.answer;
     const result = done ? '<div class="quiz-result'+(correct ? "" : " wrong")+'" role="status"><strong>'+(correct ? "정답입니다." : "다시 살펴보세요.")+' 정답은 '+symbols[q.answer]+'입니다.</strong>'+reasonList(q)+'</div>' : "";
@@ -259,6 +268,7 @@
   }
   function render(focus = false) {
     const {view,p} = locationState();
+    main.dataset.view = view;
     for (const nav of document.querySelectorAll("[data-nav]")) {
       if (nav.dataset.nav === view) nav.setAttribute("aria-current","page");
       else nav.removeAttribute("aria-current");
