@@ -1,6 +1,8 @@
 "use strict";
 
 (() => {
+  const printing = document.body.dataset.course === "printing";
+  const courseTitle = printing ? "인쇄기능사" : "전자출판기능사";
   const chapters = Array.isArray(window.CHAPTERS) ? window.CHAPTERS : [];
   const records = Array.isArray(window.ARCHIVE) ? window.ARCHIVE : [];
   const archive = records.filter(e => e.date && e.status !== "unrestored").sort((a,b) => b.date.localeCompare(a.date));
@@ -18,8 +20,14 @@
   }
   const exercises = chapters.flatMap(c => (c.questions || []).map((q,i) => ({q,c,i,key:c.id+"."+i})));
   const exerciseByKey = new Map(exercises.map(e => [e.key,e]));
+  const testItems = printing ? [...exercises].sort((a,b) => a.i-b.i) : [];
   const main = document.getElementById("main");
-  const storageKey = "panmyeon-study-exercises-v1";
+  const storageKey = printing ? "panmyeon-printing-exercises-v1" : "panmyeon-study-exercises-v1";
+  const testStorageKey = "panmyeon-printing-mock-v1";
+  const archiveReviewKey = "panmyeon-printing-archive-review-v1";
+  const markedItems = new Set();
+  const itemKey = item => item.date+"."+item.n;
+  let test = {position:0, answers:{}, submitted:false};
   let storageAvailable = true;
   let saved = {};
   try {
@@ -27,6 +35,22 @@
     if (stored && typeof stored === "object") {
       for (const [key,value] of Object.entries(stored)) {
         if (exerciseByKey.has(key) && Number.isInteger(value) && value >= 0 && value < exerciseByKey.get(key).q.choices.length) saved[key] = value;
+      }
+    }
+    if (printing) {
+      const marked = JSON.parse(localStorage.getItem(archiveReviewKey) || "[]");
+      if (Array.isArray(marked)) {
+        const storedKeys = new Set(marked);
+        for (const item of analysis) if (storedKeys.has(itemKey(item))) markedItems.add(itemKey(item));
+      }
+      const previous = JSON.parse(localStorage.getItem(testStorageKey) || "null");
+      if (previous && typeof previous.answers === "object" && previous.answers) {
+        for (const e of testItems) {
+          const v = previous.answers[e.key];
+          if (Number.isInteger(v) && v >= 0 && v < e.q.choices.length) test.answers[e.key] = v;
+        }
+        if (Number.isInteger(previous.position) && testItems[previous.position]) test.position = previous.position;
+        test.submitted = previous.submitted === true && Object.keys(test.answers).length === testItems.length;
       }
     }
   } catch { storageAvailable = false; }
@@ -37,6 +61,7 @@
   const fmt = n => Number(n).toLocaleString("ko-KR");
   const symbols = ["①","②","③","④"];
   const labels = {home:"학습 홈",book:"단원별 기본서",archive:"기출 아카이브",practice:"연습문제",review:"오답노트"};
+  if (printing) labels.mock = "실전 모의고사";
   const dateLabel = date => String(date).split("-").map((n,i) => i ? String(Number(n)) : n).join(". ")+".";
   const fullWhy = item => Array.isArray(item.why) && item.why.length === 4 && item.why.every(x => typeof x === "string" && x.trim());
   const pad = i => String(i+1).padStart(2,"0");
@@ -63,18 +88,20 @@
     return '<a class="textlink" href="'+esc(href(view,params))+'">'+esc(title)+' '+arrow+'</a>';
   }
   function heading(view,description) {
-    return '<header class="page-head"><div class="kicker">전자출판기능사 필기</div><h1>'+esc(labels[view])+'</h1><p>'+esc(description)+'</p></header>';
+    return '<header class="page-head"><div class="kicker">'+courseTitle+' 필기</div><h1>'+esc(labels[view])+'</h1><p>'+esc(description)+'</p></header>';
   }
   function stat(label,value) {
     return '<div><dt>'+esc(label)+'</dt><dd>'+fmt(value)+'</dd></div>';
   }
   function cover() {
+    if (printing) return '<figure class="plate ink-proof" aria-label="시안, 마젠타, 노랑 잉크를 겹쳐 인쇄했을 때의 색 모형"><div class="ink-paper" aria-hidden="true"><div class="ink-disc cyan"></div><div class="ink-disc magenta"></div><div class="ink-disc yellow"></div><div class="register r1"></div><div class="register r2"></div><div class="ink-scale"></div></div><figcaption>삼원색 겹침 인쇄</figcaption></figure>';
     return '<figure class="plate" aria-label="인쇄 맞춤표와 CMYK 색 띠가 표시된 한글 활자 교정쇄 그림"><div aria-hidden="true"><i class="sheet back"></i><i class="sheet mid"></i><div class="sheet front"><div class="swatches"><i></i><i></i><i></i><i></i></div><span class="specimen">가</span><div class="halftone"></div><div class="ruler"></div></div><i class="crop tl"></i><i class="crop br"></i></div><figcaption>활자 교정쇄</figcaption></figure>';
   }
   function home() {
     const chapterRows = chapters.map((c,i) => '<a class="contents-row" href="'+esc(href("book",{chapter:c.id}))+'"><span class="chapter-num">'+pad(i)+'</span><strong>'+esc(c.title)+'</strong>'+arrow+'</a>').join("");
     const examRows = archive.slice(0,5).map(e => '<a class="exam-row" href="'+esc(href("archive",{date:e.date}))+'">'+esc(dateLabel(e.date))+' <small>시행</small>'+arrow+'</a>').join("");
-    return '<section class="hero"><div><div class="kicker">출판 · 편집 · 인쇄</div><h1>전자출판기능사<br> 필기 학습실</h1><p>기출에서 만난 개념을 단원별로 익히고, 연습문제를 풀며 각 보기가 맞거나 틀린 이유를 확인하세요.</p><div class="actions">'+action("book",{},"기본서 펼치기",true)+action("archive",{},"기출 찾아보기")+'</div></div>'+cover()+'</section>'
+    const intro = printing ? "용지를 고르고, 색판을 맞추고, 인쇄 불량의 원인을 찾는 과정을 기출과 실습으로 익히세요." : "기출에서 만난 개념을 단원별로 익히고, 연습문제를 풀며 각 보기가 맞거나 틀린 이유를 확인하세요.";
+    return '<section class="hero"><div><div class="kicker">'+(printing ? "재료 · 제판 · 인쇄 작업" : "출판 · 편집 · 인쇄")+'</div><h1>'+courseTitle+'<br> 필기 학습실</h1><p>'+intro+'</p><div class="actions">'+action("book",{},"기본서 펼치기",true)+action("archive",{},"기출 찾아보기")+(printing ? action("mock",{},"모의고사 풀기") : "")+'</div>'+(printing ? '<p><a class="textlink" href="printing-workbook.pdf" download>기본서·모의고사 PDF 내려받기 ↓</a></p>' : "")+'</div>'+cover()+'</section>'
       +'<dl class="counts">'+stat("학습 단원",chapters.length)+stat("기출 회차",archive.length)+stat("보기별 기출 해설",analysis.filter(fullWhy).length)+stat("자체 연습문제",exercises.length)+'</dl>'
       +'<div class="home-lists"><section><div class="section-head"><h2>기본서 차례</h2>'+textlink("book",{},"읽기")+'</div>'+chapterRows+'</section><section><div class="section-head"><h2>최근 기출 회차</h2>'+textlink("archive",{},"전체 회차")+'</div>'+examRows+'</section></div>';
   }
@@ -89,7 +116,7 @@
     const sourceList = sources ? '<aside class="sources"><h3>더 읽을 자료</h3><ul>'+sources+'</ul></aside>' : "";
     return heading("book","개념을 읽고 직접 해 본 뒤, 같은 단원의 문제로 이해도를 확인하세요.")
       +'<div class="book-layout"><nav class="book-menu" aria-label="기본서 차례">'+menu+'</nav><article class="panel"><header><div class="kicker">제 '+pad(i)+' 단원</div><h2>'+esc(c.title)+'</h2><p>'+esc(c.summary)+'</p></header>'+lessons+lab
-      +'<div class="actions">'+action("practice",{chapter:c.id},"단원 연습문제 풀기",true)+action("archive",{chapter:c.id},"이 단원의 기출")+'</div>'+sourceList+'</article></div>';
+      +'<div class="actions">'+action("practice",{chapter:c.id},"단원 연습문제 풀기",true)+action("archive",{chapter:c.id},"이 단원의 기출")+(printing ? '<a class="btn" href="printing-workbook.pdf" download>기본서·모의고사 PDF ↓</a>' : "")+'</div>'+sourceList+'</article></div>';
   }
   function select(name,label,selected,all,entries) {
     const option = (value,title) => '<option value="'+esc(value)+'"'+(String(value) === selected ? " selected" : "")+'>'+esc(title)+'</option>';
@@ -109,15 +136,17 @@
     const e = examByDate.get(item.date);
     const chapter = chapterById.get(item.chapter);
     const where = e?.problemBase ? e.problemBase+item.n+"/" : null;
-    const archiveKey = "CBT 채점 번호 "+symbols[item.sourceAnswer];
+    const archiveKey = (item.sourceProvisional ? "CBT 임시 표시 " : "CBT 채점 번호 ")+symbols[item.sourceAnswer];
     const key = item.acceptedAnswers ? "인정 정답 "+item.acceptedAnswers.map(i=>symbols[i]).join("·")+" / "+archiveKey
       : item.answer === null ? "단일 정답 판단 보류 / "+archiveKey
-      : item.answer !== item.sourceAnswer ? "개념상 정답 "+symbols[item.answer]+" / "+archiveKey : "정답 "+symbols[item.answer];
+      : item.sourceProvisional || item.answer !== item.sourceAnswer ? "개념상 정답 "+symbols[item.answer]+" / "+archiveKey : "정답 "+symbols[item.answer];
     const source = external(item.url || where || e?.quiz || e?.url,(item.url || where) ? "문제·보기 열기" : "회차 원문","textlink");
+    const marked = markedItems.has(itemKey(item));
+    const markButton = printing ? '<button type="button" class="btn small" data-archive-review="'+esc(itemKey(item))+'" aria-pressed="'+marked+'">'+(marked ? "기출 오답노트에서 빼기" : "기출 오답노트에 담기")+'</button>' : "";
     return '<article class="source-question"><div class="source-rail"><span>'+esc(dateLabel(item.date))+' · '+esc(item.n)+'번</span>'+source+'</div><details class="exam-detail"><summary><span class="qno">해설</span><strong>'+esc(item.topic || "기출 문항")+'</strong></summary><p class="meta">'+esc(chapter?.title || "단원 미분류")+' · '+esc(key)+'</p>'
       +(item.note ? '<p class="note">'+esc(item.note)+'</p>' : "")+reasonList(item)
       +(!fullWhy(item) ? '<p class="meta">보기별 해설 미수록</p>' : "")
-      +'<div class="exam-links">'+(chapter ? textlink("book",{chapter:chapter.id},"관련 기본서") : "")+'</div></details></article>';
+      +'<div class="exam-links">'+(chapter ? textlink("book",{chapter:chapter.id},"관련 기본서") : "")+markButton+'</div></details></article>';
   }
   function chapterSummary(items, year) {
     const totals = new Map(chapters.map(c => [c.id,0]));
@@ -137,26 +166,29 @@
     const chapter = p.get("chapter") || "";
     const term = (p.get("q") || "").trim();
     const scope = p.get("why") || "";
-    const needsReview = item => item.answer === null || item.answer !== item.sourceAnswer;
+    const needsReview = item => item.answer === null || item.sourceProvisional || item.answer !== item.sourceAnswer || item.acceptedAnswers?.length > 1;
     const exams = archive.filter(e => !year || e.date.startsWith(year));
     const years = [...new Set([...archive.map(e => e.date.slice(0,4)),...unavailable.map(e => String(e.year))])].sort().reverse().map(v => [v,v+"년"]);
     const form = '<form class="filters" data-filter="archive">'
       +select("year","시행 연도",year,"전체 연도",years)
       +select("date","기출 회차",date,"전체 회차",exams.map(e => [e.date,dateLabel(e.date)]))
       +select("chapter","단원",chapter,"전체 단원",chapters.map(c => [c.id,c.title]))
-      +select("why","해설 구분",scope,"전체 문항",[["notes","검토 메모가 있는 문항"],["issues","복수 정답·판단 보류·답안 차이"]])
-      +'<label class="search">출제 개념 검색<input type="search" name="q" value="'+esc(term)+'" placeholder="예: 망점, 자간, EPUB"></label><button class="btn primary small">찾기</button></form>';
+      +select("why","해설 구분",scope,"전체 문항",[["notes","검토 메모가 있는 문항"],["issues",printing ? "답안 확인이 필요한 문항" : "복수 정답·판단 보류·답안 차이"],...(printing ? [["provisional","CBT가 임시 번호로 표시"],["held","단일 정답 판단 보류"],["marked","기출 오답노트에 담은 문항"]] : [])])
+      +'<label class="search">출제 개념 검색<input type="search" name="q" value="'+esc(term)+'" placeholder="'+(printing ? "예: 유화, 스퀴지, 망점" : "예: 망점, 자간, EPUB")+'"></label><button class="btn primary small">찾기</button></form>';
     const showQuestions = Boolean(date || chapter || term || scope);
-    const head = heading("archive","먼저 ‘문제·보기 열기’로 CBT 원문을 풀고, 돌아와 해설을 펼쳐 네 보기를 대조하세요.")+form;
+    const archiveDownload = printing ? '<p><a class="textlink" href="past-exam-commentary.pdf" download>기출 900문항 단원별 해설집 PDF 내려받기 ↓</a></p>' : "";
+    const head = heading("archive","먼저 ‘문제·보기 열기’로 CBT 원문을 풀고, 돌아와 해설을 펼쳐 네 보기를 대조하세요.")+archiveDownload+form;
     if (!showQuestions) {
       const known = archive.every(e => Number.isInteger(e.count));
       const count = archive.reduce((total,e) => total+(e.count || 0),0);
       const coverage = '문제 공개 '+fmt(archive.length)+'회차'+(known ? ' · 원문 '+fmt(count)+'문항' : "")+' · 문항 색인 '+fmt(analysis.length)+'건 · 네 보기 해설 '+fmt(analysis.filter(fullWhy).length)+'건';
       const missing = unavailable.filter(e => !year || String(e.year) === year).map(e => '<p class="coverage">'+esc(e.year)+'년 '+esc(e.round)+'회는 CBT 게시판에 미복원으로 안내되어 있습니다. '+external(e.url,"게시글 확인","textlink")+'</p>').join("");
-      return head+'<p class="coverage">'+coverage+'</p>'+chapterSummary(analysis.filter(item=>!year || item.date.startsWith(year)),year)+'<div class="section-row"><h2>'+esc(year ? year+"년 기출" : "전체 기출 회차")+' <small>('+fmt(exams.length)+')</small></h2></div>'+missing+'<div class="archive-grid">'+exams.map(examCard).join("")+'</div>';
+      const missingList = printing && missing ? '<details class="lab"><summary>게시판의 미복원 회차 확인</summary>'+missing+'</details>' : missing;
+      const provisionalInfo = printing ? '<p class="coverage">CBT가 답안지를 구하지 못해 ①로 임시 표시한 '+analysis.filter(item=>item.sourceProvisional).length+'문항은 개념 풀이와 게시 번호를 구분해 표시합니다. '+textlink("archive",{why:"provisional"},"해당 문항 보기")+'</p>' : "";
+      return head+'<p class="coverage">'+coverage+'</p>'+provisionalInfo+chapterSummary(analysis.filter(item=>!year || item.date.startsWith(year)),year)+'<div class="section-row"><h2>'+esc(year ? year+"년 기출" : "전체 기출 회차")+' <small>('+fmt(exams.length)+')</small></h2></div><div class="archive-grid">'+exams.map(examCard).join("")+'</div>'+missingList;
     }
     const filtered = (date ? byDate.get(date) || [] : chapter ? byChapter.get(chapter) || [] : analysis).filter(item =>
-      (!year || item.date.startsWith(year)) && (!chapter || item.chapter === chapter) && (scope !== "notes" || item.note) && (scope !== "issues" || needsReview(item))
+      (!year || item.date.startsWith(year)) && (!chapter || item.chapter === chapter) && (scope !== "notes" || item.note) && (scope !== "issues" || needsReview(item)) && (scope !== "provisional" || item.sourceProvisional) && (scope !== "held" || item.answer === null) && (scope !== "marked" || markedItems.has(itemKey(item)))
       && (!term || [item.topic,item.note,...(item.why || [])].some(v => String(v || "").toLowerCase().includes(term.toLowerCase()))));
     const e = examByDate.get(date);
     const perPage = 30;
@@ -169,6 +201,31 @@
       +(e ? '<div class="exam-links">'+external(e.url,"CBT 원문 게시글")+external(e.quiz,"온라인 문제")+'</div>' : "")
       +'<p class="coverage">'+(e && Number.isInteger(e.count) ? '회차 전체 '+fmt(e.count)+'문항 · ' : "")+'현재 조건 '+fmt(filtered.length)+'건 · 네 보기 해설 '+fmt(filtered.filter(fullWhy).length)+'건</p>'
       +(filtered.length ? filtered.slice(start,start+perPage).map(itemView).join("") : '<p class="empty">현재 조건에 수록된 문항이 없습니다. 다른 단원이나 회차를 선택해 보세요.</p>')+pager;
+  }
+  function persistTest() {
+    try { localStorage.setItem(testStorageKey,JSON.stringify(test)); } catch { storageAvailable = false; }
+  }
+  function mockView() {
+    const count = testItems.length;
+    const e = testItems[test.position];
+    const head = heading("mock","단원 연습문제 "+count+"개를 시험처럼 풀어 보세요. 실제 필기는 60문항을 60분 동안 풉니다. 전체 답안을 제출하면 점수와 보기별 해설을 확인할 수 있습니다.")
+      +'<p>'+external("https://www.q-net.or.kr/crf005.do?gId=&gSite=Q&id=crf00503s02&jmCd=7524&jmInfoDivCcd=B0","Q-Net 인쇄기능사 시험 안내","textlink")+'</p>';
+    if (!e) return head;
+    const done = test.submitted;
+    const answered = Object.keys(test.answers).length;
+    const correct = testItems.filter(x=>x.q.answer===test.answers[x.key]).length;
+    const mark = (x,i) => {
+      const picked = test.answers[x.key] !== undefined;
+      const state = done ? (test.answers[x.key] === x.q.answer ? "정답" : "오답") : (picked ? "응답" : "미응답");
+      return '<button class="grid-key '+(done && state === "오답" ? "wrong" : picked ? "answered" : "")+'" type="button" data-jump="'+i+'" aria-label="'+(i+1)+'번 '+state+'" '+(test.position===i ? 'aria-current="step"' : "")+'>'+(i+1)+'</button>';
+    };
+    const opts = e.q.choices.map((x,i) => '<label class="choice'+(done && i===e.q.answer ? " solved key" : "")+'"><input type="radio" name="mock-choice" value="'+i+'" '+(test.answers[e.key]===i ? "checked " : "")+(done ? "disabled " : "")+'><span>'+symbols[i]+' '+esc(x)+'</span></label>').join("");
+    const btn = (i,label) => '<button class="btn small" data-jump="'+i+'" type="button">'+label+'</button>';
+    const result = done ? '<div class="coverage" role="status"><strong>'+correct+' / '+count+' 정답 · '+Number((100*correct/count).toFixed(1))+'점</strong> · '+(correct/count>=0.6 ? "필기 합격 기준인 60점에 도달했습니다." : "필기 합격 기준인 60점까지 "+(Math.ceil(0.6*count)-correct)+"문항이 더 필요합니다.")+' 틀린 문제는 오답노트에서도 다시 풀 수 있습니다.</div>' : '<p class="coverage">'+answered+' / '+count+' 응답 · '+(storageAvailable ? "이 브라우저에 자동 저장됩니다." : "현재 창에서만 기록됩니다.")+'</p>';
+    return head+result+'<div class="mock-layout"><article class="practice-card"><div class="kicker">'+(test.position+1)+'번 / '+count+'</div><h2 class="mock-stem" id="mock-stem">'+esc(e.q.stem)+'</h2><fieldset class="options" aria-labelledby="mock-stem">'+opts+'</fieldset>'
+      +(done ? '<div class="quiz-result"><strong>선택 '+symbols[test.answers[e.key]]+' · 정답 '+symbols[e.q.answer]+'</strong>'+reasonList(e.q)+textlink("book",{chapter:e.c.id},"관련 기본서")+'</div>' : "")
+      +'<div class="quiz-actions">'+(test.position>0 ? btn(test.position-1,"이전 문제") : "")+(test.position+1<count ? btn(test.position+1,"다음 문제") : "")+'</div></article><aside class="mock-nav"><h2>답안표</h2><div class="mock-grid">'+testItems.map(mark).join("")+'</div>'
+      +(done ? '<button class="btn small" type="button" data-test-action="restart">새로 풀기</button>' : '<button class="btn primary" type="button" data-test-action="submit" '+(answered===count ? "" : "disabled")+'>전체 답안 제출</button>')+'</aside></div>';
   }
   function isWrong(e) { return saved[e.key] !== undefined && saved[e.key] !== e.q.answer; }
   function practiceCard(e) {
@@ -194,7 +251,8 @@
     const recoveredCard = reviewed && (!chapter || reviewed.c.id === chapter) ? '<div class="section-row"><h2>방금 맞힌 문제</h2></div>'+practiceCard(reviewed) : "";
     const view = review ? "review" : "practice";
     const hint = review ? "틀렸던 연습문제를 다시 풀어 보세요. 다시 맞힌 문제는 오답노트에서 빠집니다." : "직접 만든 실전형 문제입니다. 답을 고르고 정답 확인을 누르면 네 보기의 풀이가 열립니다.";
-    return heading(view,hint)+'<form class="filters" data-filter="'+view+'">'+select("chapter","단원",chapter,"전체 단원",chapters.map(c => [c.id,c.title]))+'<button class="btn small">적용</button></form>'
+    const archived = printing && review ? '<div class="coverage">기출 해설에서 직접 담은 문제 '+markedItems.size+'개 · '+textlink("archive",{why:"marked"},"기출 오답노트 열기")+'</div>' : "";
+    return heading(view,hint)+archived+'<form class="filters" data-filter="'+view+'">'+select("chapter","단원",chapter,"전체 단원",chapters.map(c => [c.id,c.title]))+'<button class="btn small">적용</button></form>'
       +'<div class="section-row"><h2>'+esc(chapterById.get(chapter)?.title || (review ? "복습할 문제" : "전체 연습문제"))+' <small>('+fmt(list.length)+')</small></h2></div>'
       +'<div class="coverage">'+(review ? "학습 중 틀린 문제 "+fmt(all.length)+"개" : "푼 문제 "+fmt(selected)+" / "+fmt(list.length)+" · 정답 "+fmt(correct)+"개")+' · '+(storageAvailable ? "이 브라우저에 기록" : "현재 창에서만 기록")+'</div>'
       +(list.length ? list.map(practiceCard).join("") : '<div class="empty">'+(review ? '이 범위에는 복습할 오답이 없습니다.' : '이 단원에는 수록된 연습문제가 없습니다.')+' <a class="textlink" href="#practice">전체 연습문제 열기 '+arrow+'</a></div>')+recoveredCard;
@@ -205,9 +263,10 @@
       if (nav.dataset.nav === view) nav.setAttribute("aria-current","page");
       else nav.removeAttribute("aria-current");
     }
-    document.title = labels[view]+" · 전자출판기능사 필기 학습실";
+    document.title = labels[view]+" · "+courseTitle+" 필기 학습실";
     if (view === "book") main.innerHTML = book(p);
     else if (view === "archive") main.innerHTML = archiveView(p);
+    else if (printing && view === "mock") main.innerHTML = mockView();
     else if (view === "practice" || view === "review") main.innerHTML = practiceView(p,view === "review");
     else main.innerHTML = home();
     if (focus) {
@@ -244,6 +303,12 @@
     if (el.matches("select")) {
       if (el.name === "year") el.form.elements.date.value = "";
       el.form.requestSubmit();
+    } else if (el.name === "mock-choice" && !test.submitted) {
+      const e = testItems[test.position];
+      test.answers[e.key] = Number(el.value);
+      persistTest();
+      render();
+      main.querySelector('input[name="mock-choice"]:checked')?.focus({preventScroll:true});
     } else if (el.matches('input[type="radio"]')) {
       const card = el.closest("[data-card]");
       pending.set(card.dataset.card,Number(el.value));
@@ -251,6 +316,41 @@
     }
   });
   main.addEventListener("click",event => {
+    const archiveButton = event.target.closest("[data-archive-review]");
+    if (archiveButton) {
+      const key = archiveButton.dataset.archiveReview;
+      if (markedItems.has(key)) markedItems.delete(key);
+      else markedItems.add(key);
+      try { localStorage.setItem(archiveReviewKey,JSON.stringify([...markedItems])); } catch { storageAvailable = false; }
+      if (locationState().p.get("why") === "marked") render();
+      else {
+        const marked = markedItems.has(key);
+        archiveButton.setAttribute("aria-pressed",String(marked));
+        archiveButton.textContent = marked ? "기출 오답노트에서 빼기" : "기출 오답노트에 담기";
+      }
+      return;
+    }
+    const jump = event.target.closest("[data-jump]");
+    const testAction = event.target.closest("[data-test-action]")?.dataset.testAction;
+    if (jump || testAction) {
+      if (jump) {
+        const index = Number(jump.dataset.jump);
+        if (!Number.isInteger(index) || !testItems[index]) return;
+        test.position = index;
+      } else if (testAction === "submit" && !test.submitted && testItems.every(e=>test.answers[e.key] !== undefined)) {
+        test.submitted = true;
+        for (const e of testItems) saved[e.key] = test.answers[e.key];
+        try { localStorage.setItem(storageKey,JSON.stringify(saved)); } catch { storageAvailable = false; }
+        trying.clear();
+        pending.clear();
+        test.position = 0;
+      } else if (testAction === "restart" && test.submitted) {
+        test = {position:0,answers:{},submitted:false};
+      }
+      persistTest();
+      render(true);
+      return;
+    }
     const grade = event.target.closest("[data-grade]");
     const retry = event.target.closest("[data-retry]");
     if (grade) {
